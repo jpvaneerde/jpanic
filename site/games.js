@@ -12,7 +12,7 @@ window.JPANIC_GAMES = [
   {
     id: "glam-slam",
     title: "Glam Slam",
-    tagline: "Feedback kidnapped Prince Glitter. Climb the rig, jump the drums, dodge the lightning.",
+    tagline: "Feedback kidnapped Prince Glitter. 50 levels across 5 stages: climb, jump the drums, dodge the lightning.",
     genre: "Platformer",
     controls: "Arrows · Space · touch pad",
     players: "1 player",

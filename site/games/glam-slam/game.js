@@ -3,43 +3,173 @@
 const W = 448, H = 512;
 const GRAV = 800, WALK = 80, CLIMB = 55, JUMP = 232, SPRING = 470, FLOOR_Y = 488;
 
-// ---------- Stages (original layouts) ----------
-// plats: [x, y, w, tag?]  (y = walking surface)   ladders: [x, top, bottom]
-// movers: { kind: "lift"|"truck", axis: "x"|"y", x, y, w, min, max, speed }
-const STAGES = [
-  {
-    name: "Soundcheck", start: [24, FLOOR_Y],
-    plats: [[0,488,448],[0,420,180],[220,420,228],[40,352,260],[340,352,108],[0,284,120],[150,284,250],[60,216,388],[0,148,260],[300,148,100],[0,92,170,"boss"],[310,64,100,"goal"]],
-    ladders: [[400,420,488],[120,420,488],[250,352,420],[380,352,420],[80,284,352],[360,284,352],[200,216,284],[90,148,216],[330,148,216],[370,64,148]],
-    springs: [], movers: [],
-    boss: { x: 40, y: 92, drumEvery: 2.6 }, bolts: { max: 2, every: 10 },
-    items: [[150,352,"guitar"],[380,216,"guitar"],[380,284,"star"],[330,148,"mic"],[20,420,"shades"]],
-  },
-  {
-    name: "Light Rig", start: [24, FLOOR_Y],
-    plats: [[0,488,448],[0,400,120],[300,400,148],[180,300,150],[100,180,200],[340,172,108],[0,110,90,"boss"],[300,80,120,"goal"]],
-    ladders: [[60,400,488],[388,400,488],[315,300,400],[400,80,172]],
-    springs: [[200,300]],
-    movers: [
-      { kind: "lift", axis: "y", x: 122, y: 400, w: 54, min: 300, max: 470, speed: 34 },
-      { kind: "lift", axis: "x", x: 300, y: 200, w: 56, min: 296, max: 392, speed: 36 },
-    ],
-    boss: { x: 20, y: 110, drumEvery: 4.2 }, bolts: { max: 3, every: 6, from: [150, 200, 250] }, // lightning drops from the lights
-    items: [[290,300,"guitar"],[260,180,"star"],[430,172,"mic"],[90,400,"shades"]],
-  },
-  {
-    name: "Tour Lot", start: [40, FLOOR_Y],
-    plats: [[0,488,110],[338,488,110],[0,400,160],[250,400,198],[0,320,300],[180,230,268],[0,150,380],[0,90,130,"boss"],[320,70,100,"goal"]],
-    ladders: [[400,400,488],[60,320,400],[240,230,320],[220,150,230],[360,70,150]],
-    springs: [[270,320]],
-    movers: [
-      { kind: "truck", axis: "x", x: 96, y: 462, w: 76, min: 96, max: 272, speed: 46 },
-      { kind: "lift", axis: "x", x: 160, y: 400, w: 60, min: 160, max: 190, speed: 22 },
-    ],
-    boss: { x: 30, y: 90, drumEvery: 2.9 }, bolts: { max: 1, every: 12 },
-    items: [[150,320,"guitar"],[420,230,"star"],[20,400,"mic"],[300,150,"shades"]],
-  },
+// ---------- Stages: 5 themes × 10 generated layouts (fixed seeds, so every player gets the same levels) ----------
+const STAGE_THEMES = [
+  { id: "soundcheck", name: "Soundcheck", beams: ["accent", "violet"] },
+  { id: "lightrig",   name: "Light Rig",  beams: ["blue", "gold"] },
+  { id: "backstage",  name: "Backstage",  beams: ["pink", "violet"] },
+  { id: "tourlot",    name: "Tour Lot",   beams: ["gold", "accent"] },
+  { id: "busdepot",   name: "Bus Depot",  beams: ["violet", "blue"] },
 ];
+const LAYOUTS_PER_THEME = 10;
+
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+function levelInfo(n) {
+  const ti = (n - 1) % STAGE_THEMES.length;
+  const k = Math.floor((n - 1) / STAGE_THEMES.length) % LAYOUTS_PER_THEME;
+  const loop = Math.floor((n - 1) / (STAGE_THEMES.length * LAYOUTS_PER_THEME));
+  return { ti, k, loop };
+}
+
+function genLayout(ti, k) {
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const L = tryLayout(ti, k, 7919 + ti * 1009 + k * 131 + attempt * 17);
+    if (L) return L;
+  }
+  throw new Error("layout generation failed " + ti + "/" + k);
+}
+
+function tryLayout(ti, k, seed) {
+  const th = STAGE_THEMES[ti].id, R = mulberry32(seed);
+  const rnd = (a, b) => a + R() * (b - a), chance = p => R() < p;
+  const t = k / (LAYOUTS_PER_THEME - 1);
+  const N = 4 + (k >= 3 ? 1 : 0) + (k >= 7 ? 1 : 0);   // rows above the floor
+  const TOPROW = 136, g = (FLOOR_Y - TOPROW) / N;
+  const rowY = i => Math.round(FLOOR_Y - i * g);
+  const bossLeft = (k + ti) % 2 === 0;
+  const holes = Array.from({ length: N + 1 }, () => []);
+  const keep = Array.from({ length: N + 1 }, () => []);          // x ranges that must stay solid
+  const clear = (i, a, b, m = 14) => !holes[i].some(([x, y]) => b > x - m && a < y + m) && !keep[i].some(([x, y]) => b > x && a < y);
+  const solidAt = (i, x, m) => x - m >= 0 && x + m <= W && !holes[i].some(([a, b]) => x + m > a && x - m < b);
+  const movers = [], springs = [], ladders = [], items = [];
+  const speedT = 1 + t * 0.6;
+
+  // goal + boss positions
+  const goal = bossLeft ? { x: W - 122, y: rowY(N) - 72, w: 100 } : { x: 22, y: rowY(N) - 72, w: 100 };
+  const goalLadderX = bossLeft ? goal.x + 62 : goal.x + 38;
+  keep[N].push([goalLadderX - 30, goalLadderX + 30]);
+  const bossPlat = bossLeft ? { x: 0, y: rowY(N) - 58, w: 150 } : { x: W - 150, y: rowY(N) - 58, w: 150 };
+
+  // open row ends (drums fall off the end and zigzag down); row N opens on the boss side
+  for (let i = 1; i <= N; i++) {
+    const openLeft = ((N - i) % 2 === 0) === bossLeft;
+    const ew = rnd(34, 60);
+    holes[i].push(openLeft ? [-20, ew] : [W - ew, W + 20]);
+  }
+
+  // theme features
+  let floorMinX = 0, startX = 24;
+  if (th === "tourlot") {
+    const pa = rnd(96, 130), pw = rnd(150, 160 + 60 * t);
+    holes[0].push([pa, pa + pw]);
+    movers.push({ kind: "truck", axis: "x", x: pa - 14, y: FLOOR_Y - 26, w: 76, min: pa - 14, max: pa + pw - 62, speed: 42 * speedT });
+    floorMinX = pa + pw + 16; startX = 28;
+    if (N >= 4) { // a crane bridge on one middle row
+      const r = 1 + Math.floor(R() * (N - 1)), hw = rnd(80, 100 + 30 * t), ha = rnd(110, W - 110 - hw);
+      if (clear(r, ha, ha + hw)) { holes[r].push([ha, ha + hw]); movers.push({ kind: "lift", axis: "x", x: ha, y: rowY(r), w: 56, min: ha, max: ha + hw - 56, speed: 28 * speedT }); }
+    }
+  }
+  if (th === "busdepot") {
+    const rows = [], want = 1 + (k >= 3 ? 1 : 0) + (k >= 7 ? 1 : 0);
+    while (rows.length < want) { const r = 1 + Math.floor(R() * (N - 1)); if (!rows.includes(r)) rows.push(r); }
+    for (const r of rows) {
+      const hw = rnd(110, 130 + 30 * t), ha = rnd(70, W - 70 - hw);
+      if (!clear(r, ha, ha + hw)) continue;
+      holes[r].push([ha, ha + hw]);
+      movers.push({ kind: "bus", axis: "x", x: ha, y: rowY(r), w: 84, min: ha, max: ha + hw - 84, speed: 34 * speedT });
+    }
+  }
+  const vliftPairs = new Set();
+  if (th === "lightrig") {
+    for (let i = 1; i < N; i++) if (chance(0.4 + 0.35 * t)) {
+      for (let tries = 0; tries < 12; tries++) {
+        const x0 = rnd(70, W - 140);
+        if (clear(i, x0, x0 + 58) && clear(i + 1, x0, x0 + 58)) {
+          holes[i].push([x0, x0 + 58]); holes[i + 1].push([x0, x0 + 58]);
+          movers.push({ kind: "lift", axis: "y", x: x0 + 2, y: rowY(i), w: 54, min: rowY(i + 1), max: rowY(i), speed: 30 * speedT, conn: i });
+          vliftPairs.add(i); break;
+        }
+      }
+    }
+    if (chance(0.5 + 0.4 * t)) { // one sideways lift over a wide gap
+      const r = 1 + Math.floor(R() * (N - 1)), hw = rnd(90, 110 + 20 * t), ha = rnd(90, W - 90 - hw);
+      if (clear(r, ha, ha + hw)) { holes[r].push([ha, ha + hw]); movers.push({ kind: "lift", axis: "x", x: ha, y: rowY(r), w: 56, min: ha, max: ha + hw - 56, speed: 30 * speedT }); }
+    }
+  }
+
+  // small jumpable gaps (drums drop through them)
+  for (let i = 1; i <= N; i++) {
+    const m = chance(0.3 + 0.5 * t) ? 2 : 1;
+    for (let j = 0; j < m; j++) for (let tries = 0; tries < 20; tries++) {
+      const w = rnd(22, 28 + 9 * t), a = rnd(60, W - 60 - w);
+      if (clear(i, a, a + w, 40)) { holes[i].push([a, a + w]); break; }
+    }
+  }
+
+  // connectors between row i and i+1
+  let prevX = startX;
+  for (let i = 0; i < N; i++) {
+    const want = (k < 3 ? 2 : k < 7 ? 1 + (chance(0.5) ? 1 : 0) : 1) - (vliftPairs.has(i) ? 1 : 0);
+    const used = ladders.filter(l => Math.abs(l.bottom - rowY(i)) < 1 || Math.abs(l.top - rowY(i)) < 1 || Math.abs(l.bottom - rowY(i + 1)) < 1).map(l => l.x)
+      .concat(springs.filter(s => Math.abs(s.y - rowY(i)) < 1 || Math.abs(s.y - rowY(i + 1)) < 1 || (i > 0 && Math.abs(s.y - rowY(i - 1)) < 1)).map(s => s.x));
+    const cands = [];
+    for (let x = 20; x <= W - 20; x += 4) {
+      if (i === 0 && x < floorMinX + 10) continue;
+      if (!solidAt(i, x, 14) || !solidAt(i + 1, x, 14)) continue;
+      if (used.some(u => Math.abs(u - x) < 30)) continue;
+      if (i + 1 === N && Math.abs(x - goalLadderX) < 30) continue;
+      cands.push(x);
+    }
+    if (cands.length === 0 && want > 0) return null;
+    for (let c = 0; c < want && cands.length; c++) {
+      // first connector far from where you arrived (zigzag), the others anywhere
+      let x;
+      if (c === 0) { cands.sort((a, b) => Math.abs(b - prevX) - Math.abs(a - prevX)); x = cands[Math.floor(R() * Math.max(1, cands.length * 0.3))]; }
+      else x = cands[Math.floor(R() * cands.length)];
+      const springOk = i > 0 && solidAt(i + 1, x, 18) && solidAt(i, x, 18);
+      const pSpring = th === "backstage" ? 0.35 : th === "lightrig" ? 0.3 : k >= 2 ? 0.12 : 0;
+      if (springOk && chance(pSpring)) springs.push({ x, y: rowY(i), v: Math.sqrt(2 * GRAV * (g + 18)), squash: 0 });
+      else ladders.push({ x, top: rowY(i + 1), bottom: rowY(i) });
+      for (let j = cands.length - 1; j >= 0; j--) if (Math.abs(cands[j] - x) < 30) cands.splice(j, 1);
+      if (c === 0) prevX = x;
+    }
+  }
+  ladders.push({ x: goalLadderX, top: goal.y, bottom: rowY(N) });
+
+  // build platform segments
+  const plats = [];
+  for (let i = 0; i <= N; i++) {
+    const hs = holes[i].map(([a, b]) => [Math.max(0, a), Math.min(W, b)]).sort((a, b) => a[0] - b[0]);
+    let x = 0;
+    for (const [a, b] of hs) { if (a - x >= 16) plats.push({ x, y: rowY(i), w: a - x }); x = Math.max(x, b); }
+    if (W - x >= 16) plats.push({ x, y: rowY(i), w: W - x });
+  }
+  plats.push(Object.assign({ tag: "boss" }, bossPlat), Object.assign({ tag: "goal" }, goal));
+
+  // conveyors backstage
+  if (th === "backstage") for (const p of plats) if (!p.tag && p.y < FLOOR_Y - 1 && p.w >= 80 && chance(0.45 + 0.3 * t)) p.belt = (chance(0.5) ? -1 : 1) * (22 + 18 * t);
+
+  // pickups
+  const kinds = (k < 5 ? ["guitar", "guitar"] : ["guitar"]).concat(["star", "mic", "shades"]);
+  for (const kind of kinds) for (let tries = 0; tries < 40; tries++) {
+    const i = Math.floor(R() * (N + 1)), x = rnd(20, W - 20), y = rowY(i);
+    if (!solidAt(i, x, 10) || (i === 0 && x < floorMinX && floorMinX > 0 && x > startX + 60)) continue;
+    if (ladders.some(l => Math.abs(l.x - x) < 18 && (l.top === y || l.bottom === y)) || springs.some(s => Math.abs(s.x - x) < 22 && s.y === y)) continue;
+    if (items.some(it => Math.abs(it.x - x) < 30 && it.y === y)) continue;
+    items.push({ x, y, kind }); break;
+  }
+
+  const drumEvery = { soundcheck: 2.8, lightrig: 4.4, backstage: 3.0, tourlot: 3.0, busdepot: 3.2 }[th] - 1.3 * t;
+  const boltMax = (th === "lightrig" ? 2 : 1) + Math.round(2 * t);
+  return {
+    theme: STAGE_THEMES[ti], k, N, rowY, start: [startX, FLOOR_Y], plats, ladders, springs, movers, items,
+    boss: { x: bossLeft ? 30 : W - 74, y: bossPlat.y, dir: bossLeft ? 1 : -1, drumEvery: Math.max(1.2, drumEvery) },
+    bolts: { max: boltMax, every: 11 - 5 * t, from: th === "lightrig" ? [100, 170, 240, 310] : null },
+    drumSpeed: 65 + 25 * t, ladderChance: 0.25 + 0.2 * t,
+  };
+}
+
 const ITEM_PTS = { star: 300, mic: 500, shades: 800 };
 
 // ---------- State ----------
@@ -50,16 +180,20 @@ let hi = 0; try { hi = +localStorage.getItem("jpanic-glamslam-hi") || 0; } catch
 const keys = {};
 let jumpPressed = false;
 
-const diff = () => Math.floor((level - 1) / 3);
+let loopMul = 1;
+const layoutCache = {};
 function loadStage() {
-  stage = STAGES[(level - 1) % STAGES.length];
-  plats = stage.plats.map(([x, y, w, tag]) => ({ x, y, w, tag }));
-  ladders = stage.ladders.map(([x, top, bottom]) => ({ x, top, bottom }));
+  const { ti, k, loop } = levelInfo(level);
+  loopMul = 1 + loop * 0.15;
+  const key = ti + "/" + k;
+  stage = layoutCache[key] || (layoutCache[key] = genLayout(ti, k));
+  plats = stage.plats.map(p => Object.assign({}, p));
+  ladders = stage.ladders.map(l => Object.assign({}, l));
   const goal = plats.find(p => p.tag === "goal");
   for (const l of ladders) l.toGoal = Math.abs(l.top - goal.y) < 0.6;
-  springs = stage.springs.map(([x, y]) => ({ x, y, squash: 0 }));
-  movers = stage.movers.map(m => Object.assign({ dir: 1, dx: 0, dy: 0 }, m, { speed: m.speed * (1 + diff() * 0.15) }));
-  items = stage.items.map(([x, y, kind]) => ({ x, y, kind, taken: false }));
+  springs = stage.springs.map(sp => Object.assign({}, sp, { squash: 0 }));
+  movers = stage.movers.map(m => Object.assign({ dir: 1, dx: 0, dy: 0, wait: 0 }, m, { speed: m.speed * loopMul }));
+  items = stage.items.map(it => Object.assign({}, it, { taken: false }));
   drums = []; bolts = []; pops = [];
   player = { x: stage.start[0], y: stage.start[1], vx: 0, vy: 0, face: 1, ground: null, climb: null, walkT: 0, dead: 0 };
   bonus = 5000; bonusT = 0; bossT = 1.2; boltT = stage.bolts.every * 0.6; guitarT = 0; bossThrow = 0;
@@ -113,16 +247,17 @@ function update(dt) {
 
   // boss throws drums, spawns bolts
   if ((bossT -= dt) <= 0) {
-    bossT = Math.max(1.1, stage.boss.drumEvery - diff() * 0.35) * (0.8 + Math.random() * 0.4);
+    bossT = stage.boss.drumEvery / loopMul * (0.8 + Math.random() * 0.4);
     bossThrow = 0.4;
-    drums.push({ x: stage.boss.x + 40, y: stage.boss.y, vx: 70 + diff() * 10, vy: 0, mode: "roll", rot: 0, jumped: false, lastLadder: null });
+    const bd = stage.boss.dir;
+    drums.push({ x: stage.boss.x + (bd > 0 ? 44 : 0), y: stage.boss.y, vx: bd * stage.drumSpeed * loopMul, vy: 0, mode: "roll", rot: 0, jumped: false, lastLadder: null });
   }
   if (bossThrow > 0) bossThrow -= dt;
   if ((boltT -= dt) <= 0) {
     boltT = stage.bolts.every * (0.8 + Math.random() * 0.4);
-    if (bolts.length < stage.bolts.max + diff()) {
+    if (bolts.length < stage.bolts.max + Math.round((loopMul - 1) / 0.15)) {
       const from = stage.bolts.from;
-      const x = from ? from[(Math.random() * from.length) | 0] : stage.boss.x + 20, y = from ? -10 : stage.boss.y - 2;
+      const x = from ? from[(Math.random() * from.length) | 0] : stage.boss.x + 22, y = from ? -10 : stage.boss.y - 2;
       bolts.push({ x, y, vy: 0, dir: 1, mode: "fall", ladder: null, flick: Math.random() * 10 });
     }
   }
@@ -192,14 +327,16 @@ function updatePlayer(dt) {
       p.y = by; p.vy = 0; p.ground = best;
       // springs
       for (const s of springs) if (!best.mover && Math.abs(s.y - by) < 0.6 && Math.abs(p.x - s.x) < 13) {
-        p.vy = -SPRING; p.ground = null; s.squash = 1; blip(760, 0.18); break;
+        p.vy = -(s.v || SPRING); p.vx = 0; p.x = s.x; p.ground = null; s.squash = 1; blip(760, 0.18); break;
       }
     }
   }
   // walking onto a spring launches you too
   if (p.ground && !p.ground.mover) for (const s of springs) if (Math.abs(s.y - p.y) < 0.6 && Math.abs(p.x - s.x) < 9) {
-    p.vy = -SPRING; p.ground = null; s.squash = 1; blip(760, 0.18); break;
+    p.vy = -(s.v || SPRING); p.vx = 0; p.x = s.x; p.ground = null; s.squash = 1; blip(760, 0.18); break;
   }
+  // conveyor belts carry you
+  if (p.ground && p.ground.belt && !p.climb) p.x = Math.max(6, Math.min(W - 6, p.x + p.ground.belt * dt));
   // goal
   if (p.ground && p.ground.tag === "goal") { clearStage(); return; }
   // fell into a pit
@@ -220,27 +357,27 @@ function updateDrum(d, dt) {
     return;
   }
   // rolling
-  const px = d.x;
-  d.x += d.vx * dt;
+  const px = d.x, under = platAt(d.x, d.y);
+  d.x += (d.vx + (under && under.belt ? under.belt : 0)) * dt;
   const onFloor = d.y >= FLOOR_Y - 0.5;
   if (!onFloor && (d.x < 8 || d.x > W - 8)) { d.x = Math.max(8, Math.min(W - 8, d.x)); d.vx = -d.vx; }
   if (onFloor && (d.x < -10 || d.x > W + 10)) { d.gone = true; return; }
   // down a ladder sometimes
   for (const l of ladders) if (l !== d.lastLadder && Math.abs(l.top - d.y) < 0.6 && (px - l.x) * (d.x - l.x) <= 0) {
     d.lastLadder = l;
-    if (Math.random() < 0.3 + diff() * 0.05) { d.mode = "ladder"; d.ladder = l; d.x = l.x; return; }
+    if (!l.toGoal && Math.random() < stage.ladderChance) { d.mode = "ladder"; d.ladder = l; d.x = l.x; return; }
   }
   if (!platAt(d.x, d.y)) { d.mode = "fall"; d.vy = 0; d.lastLadder = null; }
 }
 
 function updateBolt(b, dt) {
   b.flick += dt * 20;
-  const sp = 34 + diff() * 6;
+  const sp = (34 + stage.k * 2) * loopMul;
   if (b.mode === "fall") {
     const prev = b.y; b.vy += 500 * dt; b.y += b.vy * dt;
-    for (const p of plats) if (p.tag !== "boss" && b.x >= p.x && b.x <= p.x + p.w && prev <= p.y && b.y >= p.y) { b.y = p.y; b.mode = "walk"; b.dir = Math.random() < 0.5 ? -1 : 1; break; }
+    for (const p of plats) if (!p.tag && b.x >= p.x && b.x <= p.x + p.w && prev <= p.y && b.y >= p.y) { b.y = p.y; b.mode = "walk"; b.dir = Math.random() < 0.5 ? -1 : 1; break; }
     if (b.y > H + 20) b.gone = true;
-    if (b.mode === "fall" && !stage.bolts.from && b.y > stage.boss.y + 4) b.x += 30 * dt; // drift off the boss ledge
+    if (b.mode === "fall" && !stage.bolts.from && b.y > stage.boss.y + 4) b.x += 30 * stage.boss.dir * dt; // drift off the boss ledge
     return;
   }
   if (b.mode === "climb") {
@@ -307,13 +444,24 @@ function drawBackground(t) {
   for (let i = 0; i < 4; i++) {
     const x = 60 + i * 110, sw = Math.sin(t * 0.6 + i * 1.7) * 60;
     const g = ctx.createLinearGradient(x, 0, x + sw, H);
-    g.addColorStop(0, i % 2 ? C.accent : C.violet); g.addColorStop(1, "transparent");
+    g.addColorStop(0, C[stage.theme.beams[i % 2]]); g.addColorStop(1, "transparent");
     ctx.globalAlpha = 0.07; ctx.fillStyle = g;
     ctx.beginPath(); ctx.moveTo(x - 6, 0); ctx.lineTo(x + 6, 0); ctx.lineTo(x + sw + 70, H); ctx.lineTo(x + sw - 70, H); ctx.fill();
   }
   ctx.restore();
 }
 
+function drawConveyor(p, t) {
+  const x = p.x, y = p.y, w = p.w, h = 8;
+  ctx.fillStyle = "#111318"; ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = C.pink; ctx.lineWidth = 1.5; ctx.strokeRect(x + 0.75, y + 0.75, w - 1.5, h - 1.5);
+  const off = ((t * p.belt) % 12 + 12) % 12, dir = Math.sign(p.belt);
+  ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  ctx.strokeStyle = C.pink; ctx.globalAlpha = 0.7; ctx.lineWidth = 1.2; ctx.beginPath();
+  for (let i = x - 12 + off; i < x + w + 12; i += 12) { ctx.moveTo(i - dir * 3, y + 2); ctx.lineTo(i + dir * 1, y + 4); ctx.lineTo(i - dir * 3, y + 6); }
+  ctx.stroke(); ctx.restore();
+  for (const rx of [x + 4, x + w - 4]) { ctx.fillStyle = C.muted; ctx.beginPath(); ctx.arc(rx, y + 4, 2.5, 0, 7); ctx.fill(); }
+}
 function drawTruss(x, y, w) {
   const h = 8;
   ctx.fillStyle = C.bg; ctx.fillRect(x, y, w, h);
@@ -364,12 +512,25 @@ function drawTruck(m, t) {
     ctx.beginPath(); ctx.moveTo(wx + Math.cos(a) * 3, y + 18 + Math.sin(a) * 3); ctx.lineTo(wx + Math.cos(a) * 7, y + 18 + Math.sin(a) * 7); ctx.stroke();
   }
 }
+function drawBus(m) {
+  const x = m.x, y = m.y, w = m.w, face = m.dir;
+  ctx.fillStyle = C.violet; roundRect(x, y, w, 20, 4); ctx.fill();
+  ctx.fillStyle = C.vinyl; ctx.globalAlpha = 0.75;
+  for (let wx = x + 8; wx < x + w - 14; wx += 13) ctx.fillRect(wx, y + 4, 9, 6);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = "#fff"; ctx.font = "800 6px system-ui,Segoe UI,sans-serif"; ctx.textAlign = "center"; ctx.fillText("JPLAY TOUR", x + w / 2, y + 17);
+  ctx.fillStyle = "#fff8c5"; ctx.fillRect(face > 0 ? x + w - 3 : x, y + 12, 3, 4);
+  for (const wx of [x + 15, x + w - 15]) { ctx.fillStyle = C.vinyl; ctx.beginPath(); ctx.arc(wx, y + 21, 5, 0, 7); ctx.fill(); ctx.fillStyle = C.muted; ctx.beginPath(); ctx.arc(wx, y + 21, 2, 0, 7); ctx.fill(); }
+}
 function drawPit() {
   // road + pit edge marks for the lot stage
-  if (stage.name !== "Tour Lot") return;
-  ctx.fillStyle = C.danger; ctx.globalAlpha = 0.15; ctx.fillRect(110, 496, 228, 16); ctx.globalAlpha = 1;
-  ctx.strokeStyle = C.gold; ctx.setLineDash([6, 6]); ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(110, 497); ctx.lineTo(338, 497); ctx.stroke(); ctx.setLineDash([]);
+  const floor = plats.filter(p => p.y === FLOOR_Y && !p.tag).sort((a, b) => a.x - b.x);
+  for (let i = 0; i < floor.length - 1; i++) {
+    const a = floor[i].x + floor[i].w, b = floor[i + 1].x;
+    ctx.fillStyle = C.danger; ctx.globalAlpha = 0.15; ctx.fillRect(a, FLOOR_Y + 8, b - a, H - FLOOR_Y); ctx.globalAlpha = 1;
+    ctx.strokeStyle = C.gold; ctx.setLineDash([6, 6]); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(a, FLOOR_Y + 9); ctx.lineTo(b, FLOOR_Y + 9); ctx.stroke(); ctx.setLineDash([]);
+  }
 }
 
 function drawDrum(d) {
@@ -457,7 +618,7 @@ function drawPlayer(t) {
 }
 
 function drawPrince(t) {
-  const g = plats.find(p => p.tag === "goal"), x = g.x + g.w - 22, y = g.y;
+  const g = plats.find(p => p.tag === "goal"), x = stage.boss.dir > 0 ? g.x + g.w - 22 : g.x + 22, y = g.y;
   ctx.save(); ctx.translate(x, y);
   const bob = Math.sin(t * 3) * 0.8;
   // cape
@@ -492,6 +653,7 @@ function drawBoss(t) {
   const b = stage.boss, x = b.x, y = b.y;
   const shake = bossThrow > 0 ? Math.sin(t * 60) * 1.5 : 0;
   ctx.save(); ctx.translate(x + shake, y);
+  if (b.dir < 0) { ctx.translate(40, 0); ctx.scale(-1, 1); }
   // amp stack body
   ctx.fillStyle = "#111318"; roundRect(-2, -42, 44, 42, 4); ctx.fill();
   ctx.strokeStyle = C.muted; ctx.lineWidth = 1; ctx.strokeRect(-1.5, -41.5, 43, 41);
@@ -501,7 +663,7 @@ function drawBoss(t) {
   // speaker eyes
   for (const ex of [11, 29]) {
     ctx.fillStyle = "#2a2f3d"; ctx.beginPath(); ctx.arc(ex, -22, 8, 0, 7); ctx.fill();
-    ctx.fillStyle = C.danger; ctx.beginPath(); ctx.arc(ex + (player.x > x ? 1.5 : -1.5), -22, 3 + (bossThrow > 0 ? 1 : 0), 0, 7); ctx.fill();
+    ctx.fillStyle = C.danger; ctx.beginPath(); ctx.arc(ex + ((player.x > x + 20) === (b.dir > 0) ? 1.5 : -1.5), -22, 3 + (bossThrow > 0 ? 1 : 0), 0, 7); ctx.fill();
   }
   // angry brows
   ctx.strokeStyle = C.danger; ctx.lineWidth = 2; ctx.beginPath();
@@ -524,6 +686,7 @@ function drawPops() {
   ctx.globalAlpha = 1;
 }
 
+function stageLabel() { return `${stage.theme.name.toUpperCase()} · ${stage.k + 1}/${LAYOUTS_PER_THEME}`; }
 function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 
 const $ = id => document.getElementById(id);
@@ -533,9 +696,9 @@ function render(t) {
   drawBackground(t);
   drawPit();
   for (const l of ladders) drawLadder(l);
-  for (const p of plats) drawTruss(p.x, p.y, p.w);
+  for (const p of plats) p.belt ? drawConveyor(p, t) : drawTruss(p.x, p.y, p.w);
   for (const s of springs) drawSpring(s);
-  for (const m of movers) m.kind === "truck" ? drawTruck(m, t) : drawLift(m);
+  for (const m of movers) m.kind === "truck" ? drawTruck(m, t) : m.kind === "bus" ? drawBus(m) : drawLift(m);
   for (const it of items) drawItem(it, t);
   drawBoss(t);
   drawPrince(t);
@@ -545,13 +708,13 @@ function render(t) {
   drawPops();
   // stage name
   ctx.fillStyle = C.muted; ctx.font = "700 8px system-ui,Segoe UI,sans-serif"; ctx.textAlign = "right";
-  ctx.fillText(stage.name.toUpperCase(), W - 6, 12);
+  ctx.fillText(stageLabel(), W - 6, 12);
 
   $("score").textContent = score; $("level").textContent = level; $("hi").textContent = hi;
   $("bonus").textContent = bonus; $("bonus").style.color = bonus <= 1000 ? C.danger : "";
   const lv = Math.max(0, lives); if ($("lives").childElementCount !== lv) $("lives").innerHTML = "<i></i>".repeat(lv);
   const html = state === "title" ? `<div class="panel card"><h1>Glam <span>Slam</span></h1><p>Feedback has kidnapped Prince Glitter!<br>Climb the rig, jump the drums, dodge the lightning.<br>Grab a guitar to smash your way through.</p><button class="btn primary big" data-start>Play</button><div class="keys"><kbd>←</kbd><kbd>→</kbd> move · <kbd>↑</kbd><kbd>↓</kbd> ladders · <kbd>Space</kbd> jump · <kbd>P</kbd> pause · <kbd>T</kbd> theme</div></div>`
-    : state === "ready" ? `<div class="big-text">${stage.name}</div>`
+    : state === "ready" ? `<div class="big-text">${stage.theme.name}<small>Layout ${stage.k + 1} of ${LAYOUTS_PER_THEME}</small></div>`
     : state === "paused" ? `<div class="panel card"><h1>Paused</h1><p>Press <kbd>P</kbd> to continue</p><button class="btn primary big" data-resume>Resume</button></div>`
     : state === "over" ? `<div class="panel card"><h1>Game over</h1><p>Score <b class="tabular">${score}</b>${score >= hi && score > 0 ? " · new best!" : ""}</p><button class="btn primary big" data-start>Play again</button></div>`
     : state === "clear" ? `<div class="big-text">Prince rescued!</div>` : "";
