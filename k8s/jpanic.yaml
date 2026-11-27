@@ -1,0 +1,59 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jpanic
+  labels: { app: jpanic }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: jpanic }
+  template:
+    metadata:
+      labels: { app: jpanic }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: web
+          image: ghcr.io/jpvaneerde/jpanic:latest
+          ports: [{ containerPort: 8080, name: http }]
+          resources:
+            requests: { cpu: 5m, memory: 16Mi }
+            limits: { memory: 32Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }   # nginx-unprivileged writes pid/cache here
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: jpanic
+spec:
+  selector: { app: jpanic }
+  ports: [{ port: 80, targetPort: http, name: http }]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: jpanic
+spec:
+  # ingressClassName: nginx   # set to whatever your cluster uses
+  rules:
+    - host: jpanic.jplay.cloud 
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: jpanic, port: { name: http } }

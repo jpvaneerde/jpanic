@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#0f111a">
+<title>Record Run · JPanic</title>
+<link rel="icon" href="/favicon.svg">
+<style>
+  :root, body.dark { --bg:#0f111a; --bg-2:#161926; --card:rgba(255,255,255,.05); --card-hover:rgba(255,255,255,.08); --line:rgba(255,255,255,.09); --text:#fff; --muted:#9aa1b2; --accent:#10b981; --accent-2:#34d399; --accent-deep:#047857; --accent-ink:#052e22; --blue:#3b82f6; --gold:#f5b83d; --danger:#f87171; --vinyl:#0a0c12; --vinyl-groove:rgba(255,255,255,.045); --label-ink:#062e22; --shadow:0 10px 25px rgba(0,0,0,.3); --violet:#a78bfa; color-scheme:dark }
+  body.light { --bg:#f3f4f6; --bg-2:#fff; --card:#fff; --card-hover:#f9fafb; --line:#e5e7eb; --text:#111827; --muted:#6b7280; --accent:#059669; --accent-2:#10b981; --accent-deep:#047857; --accent-ink:#fff; --blue:#2563eb; --gold:#d97706; --danger:#dc2626; --vinyl:#15171f; --vinyl-groove:rgba(255,255,255,.05); --label-ink:#062e22; --shadow:0 10px 25px rgba(17,24,39,.1); --violet:#7c3aed; color-scheme:light }
+  body.retro { --bg:#1c1917; --bg-2:#292524; --card:rgba(245,158,11,.06); --card-hover:rgba(245,158,11,.1); --line:rgba(245,158,11,.16); --text:#fbbf24; --muted:#b08a4a; --accent:#f59e0b; --accent-2:#fbbf24; --accent-deep:#b45309; --accent-ink:#1c1917; --blue:#f97316; --gold:#fde68a; --danger:#fb7185; --vinyl:#0c0a09; --vinyl-groove:rgba(251,191,36,.05); --label-ink:#431407; --shadow:0 10px 25px rgba(0,0,0,.4); --violet:#e879f9; color-scheme:dark }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;touch-action:none}
+  body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased;transition:background .3s,color .3s}
+  h1,h2{font-weight:800;letter-spacing:-.02em;line-height:1.1;margin:0}
+  button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:.5em;padding:.6em 1.1em;border-radius:10px;font-weight:700;background:var(--card);border:1px solid var(--line);color:var(--text);white-space:nowrap;transition:background .15s,transform .08s}
+  .btn:hover{background:var(--card-hover)} .btn:active{transform:scale(.98)}
+  .btn.primary{background:var(--accent);border-color:transparent;color:var(--accent-ink)} .btn.primary:hover{background:var(--accent-2)}
+  .btn.big{font-size:1.15rem;padding:.8em 1.5em;border-radius:12px}
+  .btn.ghost{background:transparent;border-color:transparent;color:var(--muted)} .btn.ghost:hover{color:var(--text);background:var(--card)}
+  .btn.small{padding:.35em .75em;font-size:.85rem;border-radius:8px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow)}
+  kbd{font-family:inherit;font-size:.75em;padding:.05em .4em;border-radius:4px;border:1px solid currentColor;opacity:.55}
+  .tabular{font-variant-numeric:tabular-nums}
+  #wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:10px;padding:8px}
+  #hud{display:flex;align-items:center;gap:14px;width:var(--w,420px);padding:8px 12px}
+  a.btn{text-decoration:none}
+  .logo{display:flex;align-items:center;gap:8px;font-weight:800;letter-spacing:-.02em;font-size:18px;margin-right:auto}
+  .logo svg{width:26px;height:26px}
+  .stat{display:flex;flex-direction:column;align-items:flex-end;line-height:1.1}
+  .stat small{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:700}
+  .stat b{font-size:16px;font-weight:800}
+  #lives{display:flex;gap:3px}
+  #lives i{width:12px;height:12px;border-radius:50%;background:radial-gradient(circle,var(--accent-2) 0 30%,var(--vinyl) 34%);box-shadow:0 0 0 1px var(--line)}
+  #board{padding:10px;border-radius:16px}
+  canvas{display:block}
+  #overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+  #overlay .panel{pointer-events:auto;padding:1.75rem 2rem;text-align:center;max-width:340px;background:color-mix(in srgb,var(--bg-2) 92%,transparent);backdrop-filter:blur(6px)}
+  #overlay h1{font-size:clamp(2rem,6vw,2.8rem);margin-bottom:.4rem}
+  #overlay h1 span{color:var(--accent-2)}
+  #overlay p{color:var(--muted);margin:.3rem 0 1.1rem}
+  #overlay .keys{font-size:.85rem;color:var(--muted);margin-top:1rem}
+  #overlay .big-text{font-size:2rem;font-weight:800;letter-spacing:-.02em;color:var(--accent-2);text-shadow:0 2px 12px rgba(0,0,0,.5)}
+  #overlay.flat{pointer-events:none}
+</style>
+</head>
+<body class="dark">
+<div id="wrap">
+  <div id="hud" class="card">
+    <a class="btn ghost small" href="/" title="Back to JPanic">← JPanic</a>
+    <div class="logo"><svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#34d399"/><stop offset="1" stop-color="#047857"/></linearGradient></defs><circle cx="32" cy="32" r="31" fill="#0a0c12"/><circle cx="32" cy="32" r="26" fill="none" stroke="#fff" stroke-opacity=".07"/><circle cx="32" cy="32" r="21" fill="none" stroke="#fff" stroke-opacity=".07"/><circle cx="32" cy="32" r="14" fill="url(#lg)"/><text x="32" y="38.5" text-anchor="middle" font-family="system-ui,Segoe UI,Arial,sans-serif" font-weight="900" font-size="18" fill="#062e22">J</text></svg>Record Run</div>
+    <div class="stat"><small>Score</small><b id="score" class="tabular">0</b></div>
+    <div class="stat"><small>Level</small><b id="level" class="tabular">1</b></div>
+    <div class="stat"><small>Best</small><b id="hi" class="tabular">0</b></div>
+    <div class="stat"><small>Lives</small><span id="lives"></span></div>
+    <button class="btn ghost small" id="themeBtn" title="Theme (T)">◐</button>
+  </div>
+  <div id="board" class="card"><canvas id="c"></canvas></div>
+</div>
+<div id="overlay"></div>
+<script>
+"use strict";
+// Record Run — a JPanic arcade game. ---------- Maze ----------
+// # wall, . packet, o power cell, - door (bugs only), G bug house, P player start, space = empty floor
+const MAP = [
+"#####################",
+"#.........#.........#",
+"#.###.###.#.###.###.#",
+"#o.................o#",
+"#.##.#.#######.#.##.#",
+"#....#....#....#....#",
+"####.####.#.####.####",
+"   #.#.........#.#   ",
+"####.#.###-###.#.####",
+"      .#GGGGG#.      ",
+"####.#.#######.#.####",
+"   #.#.........#.#   ",
+"####.#.#######.#.####",
+"#.........#.........#",
+"#.###.###.#.###.###.#",
+"#o..#.....P.....#..o#",
+"###.#.#.#####.#.#.###",
+"#.....#...#...#.....#",
+"#.#######.#.#######.#",
+"#...................#",
+"#####################"];
+const W = MAP[0].length, H = MAP.length;
+const DIRS = { up:[0,-1], down:[0,1], left:[-1,0], right:[1,0] };
+const OPP = { up:"down", down:"up", left:"right", right:"left" };
+const ORDER = ["up","left","down","right"];
+const DOOR = { x:10, y:8 }, EXIT = { x:10, y:7 }, HOUSE = { x:10, y:9 };
+
+let grid, dotsLeft, player, bugs, score = 0, level = 1, lives = 3, state = "title";
+let frightT = 0, eatChain = 0, modeT = 0, scatter = true, stateT = 0, fruitT = 0;
+let hi = 0; try { hi = +localStorage.getItem("jpanic-recordrun-hi") || 0; } catch (e) {}
+const THEMES = ["dark", "light", "retro"];
+let theme = "dark"; try { theme = localStorage.getItem("jpanic-theme") || "dark"; } catch (e) {}
+let C = {};
+function applyTheme() {
+  document.body.className = theme;
+  const cs = getComputedStyle(document.body);
+  for (const k of ["bg","bg-2","line","text","muted","accent","accent-2","accent-deep","accent-ink","blue","gold","danger","vinyl","vinyl-groove","label-ink","violet"]) C[k] = cs.getPropertyValue("--" + k).trim();
+  document.querySelector('meta[name=theme-color]').content = C.bg;
+}
+function cycleTheme() { theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length]; try { localStorage.setItem("jpanic-theme", theme); } catch (e) {} applyTheme(); }
+applyTheme();
+
+const wrapX = x => (x + W) % W;
+const tile = (x, y) => (y < 0 || y >= H) ? "#" : grid[y][wrapX(x)];
+function walkable(x, y, isBug, canDoor) {
+  const t = tile(x, y);
+  if (t === "#") return false;
+  if (t === "-") return isBug && canDoor;
+  if (t === "G") return isBug;
+  return true;
+}
+
+// ---------- Entities ----------
+function makeEnt(x, y, dir, speed) { return { x, y, dir, next: dir, prog: 0, speed, moving: true }; }
+function px(e) { const d = DIRS[e.dir]; return { x: e.x + d[0] * e.prog, y: e.y + d[1] * e.prog }; }
+
+const BUG_DEFS = [
+  { color:"danger", corner:{x:19,y:0},  release:0 },   // chaser
+  { color:"gold", corner:{x:1,y:0},   release:3 },   // ambusher
+  { color:"blue", corner:{x:19,y:20}, release:7 },   // flanker
+  { color:"violet", corner:{x:1,y:20},  release:11 },  // wanderer
+];
+
+function resetLevel(full) {
+  if (full) {
+    grid = MAP.map(r => r.split(""));
+    dotsLeft = 0;
+    for (const r of grid) for (const c of r) if (c === "." || c === "o") dotsLeft++;
+  }
+  let sx = 10, sy = 15;
+  grid.forEach((r, y) => r.forEach((c, x) => { if (c === "P") { sx = x; sy = y; grid[y][x] = " "; } }));
+  const sp = Math.min(7.5 + level * 0.35, 10);
+  player = makeEnt(sx, sy, "left", sp); player.moving = false;
+  bugs = BUG_DEFS.map((d, i) => {
+    const b = makeEnt(i === 0 ? EXIT.x : 8 + i, i === 0 ? EXIT.y : 9, "left", sp * 0.92);
+    return Object.assign(b, d, { mode: i === 0 ? "active" : "house", releaseT: d.release / (1 + (level - 1) * 0.25), idx: i });
+  });
+  frightT = 0; modeT = 0; scatter = true; fruitT = 0;
+}
+
+function newGame() { score = 0; level = 1; lives = 3; grid = null; resetLevel(true); setState("ready"); }
+function setState(s) { state = s; stateT = 0; }
+
+// ---------- Movement ----------
+function stepEntity(e, dt, chooseDir) {
+  let dist = e.speed * dt;
+  while (dist > 0) {
+    if (!e.moving) { chooseDir(e); if (!e.moving) return; }
+    const need = 1 - e.prog;
+    if (dist < need) { e.prog += dist; return; }
+    dist -= need;
+    const d = DIRS[e.dir];
+    e.x = wrapX(e.x + d[0]); e.y += d[1]; e.prog = 0;
+    onArrive(e);
+    chooseDir(e);
+  }
+}
+
+function playerChoose(p) {
+  if (walkable(p.x + DIRS[p.next][0], p.y + DIRS[p.next][1])) { p.dir = p.next; p.moving = true; }
+  else p.moving = walkable(p.x + DIRS[p.dir][0], p.y + DIRS[p.dir][1]);
+}
+
+function bugTarget(b) {
+  if (b.mode === "eyes") return (b.x === EXIT.x && b.y >= EXIT.y && b.y <= DOOR.y) ? HOUSE : EXIT;
+  if (b.mode === "leaving") return EXIT;
+  if (scatter) return b.corner;
+  const p = player, pd = DIRS[p.dir];
+  switch (b.idx) {
+    case 0: return { x: p.x, y: p.y };
+    case 1: return { x: p.x + pd[0] * 4, y: p.y + pd[1] * 4 };
+    case 2: { const a = bugs[0], tx = p.x + pd[0] * 2, ty = p.y + pd[1] * 2; return { x: tx * 2 - a.x, y: ty * 2 - a.y }; }
+    default: return Math.hypot(b.x - p.x, b.y - p.y) > 8 ? { x: p.x, y: p.y } : b.corner;
+  }
+}
+
+function bugChoose(b) {
+  if (b.mode === "leaving" && b.x === EXIT.x && b.y >= DOOR.y) { b.dir = "up"; b.moving = true; return; }
+  const canDoor = b.mode === "leaving" || b.mode === "eyes";
+  let opts = ORDER.filter(d => d !== OPP[b.dir] && walkable(b.x + DIRS[d][0], b.y + DIRS[d][1], true, canDoor));
+  // don't wander back into the house once out
+  if (b.mode === "active" || b.mode === "fright") opts = opts.filter(d => { const t = tile(b.x + DIRS[d][0], b.y + DIRS[d][1]); return t !== "-" && t !== "G"; });
+  if (!opts.length) opts = ORDER.filter(d => walkable(b.x + DIRS[d][0], b.y + DIRS[d][1], true, canDoor));
+  if (!opts.length) { b.moving = false; return; }
+  b.moving = true;
+  if (b.mode === "fright") { b.dir = opts[(Math.random() * opts.length) | 0]; return; }
+  const t = bugTarget(b);
+  let best = opts[0], bd = Infinity;
+  for (const d of opts) {
+    const nx = b.x + DIRS[d][0], ny = b.y + DIRS[d][1], dd = (nx - t.x) ** 2 + (ny - t.y) ** 2;
+    if (dd < bd) { bd = dd; best = d; }
+  }
+  b.dir = best;
+}
+
+function onArrive(e) {
+  if (e === player) {
+    const c = grid[e.y][e.x];
+    if (c === "." || c === "o") {
+      grid[e.y][e.x] = " "; dotsLeft--;
+      if (c === ".") { score += 10; blip(660, 0.03); }
+      else { score += 50; frighten(); blip(220, 0.15); }
+      if (dotsLeft === 87 || dotsLeft === 40) fruitT = 9;
+      if (dotsLeft <= 0) { setState("clear"); blip(880, 0.4); }
+    }
+    if (fruitT > 0 && e.x === 10 && e.y === 11) { score += 100 * level; fruitT = 0; blip(990, 0.2); }
+    return;
+  }
+  const b = e;
+  if (b.mode === "eyes" && b.x === HOUSE.x && b.y === HOUSE.y) { b.mode = "leaving"; b.speed = player.speed * 0.92; }
+  else if (b.mode === "leaving" && b.x === EXIT.x && b.y === EXIT.y) b.mode = "active";
+}
+
+function frighten() {
+  frightT = Math.max(2, 7 - level * 0.6); eatChain = 0;
+  for (const b of bugs) if (b.mode === "active") {
+    b.mode = "fright"; b.speed = player.speed * 0.55;
+    if (b.prog > 0) { const d = DIRS[b.dir]; b.x = wrapX(b.x + d[0]); b.y += d[1]; b.prog = 1 - b.prog; b.dir = OPP[b.dir]; }
+  }
+}
+
+// ---------- Update ----------
+function update(dt) {
+  stateT += dt;
+  if (state === "ready") { if (stateT > 1.8) setState("play"); return; }
+  if (state === "dying") { if (stateT > 1.6) { if (--lives < 0) { lives = 0; setState("over"); saveHi(); } else { resetLevel(false); setState("ready"); } } return; }
+  if (state === "clear") { if (stateT > 2) { level++; resetLevel(true); setState("ready"); } return; }
+  if (state !== "play") return;
+
+  // player reversal mid-tile
+  if (player.moving && player.next === OPP[player.dir] && player.prog > 0) {
+    const d = DIRS[player.dir]; player.x = wrapX(player.x + d[0]); player.y += d[1];
+    player.prog = 1 - player.prog; player.dir = player.next;
+  }
+  stepEntity(player, dt, playerChoose);
+
+  if (frightT > 0 && (frightT -= dt) <= 0) for (const b of bugs) if (b.mode === "fright") { b.mode = "active"; b.speed = player.speed * 0.92; }
+  if (frightT <= 0) { modeT += dt; const len = scatter ? 6 : 20; if (modeT > len) { modeT = 0; scatter = !scatter; } }
+  if (fruitT > 0) fruitT -= dt;
+
+  for (const b of bugs) {
+    if (b.mode === "house") { b.releaseT -= dt; if (b.releaseT <= 0) { b.mode = "leaving"; b.x = HOUSE.x; b.y = HOUSE.y; b.prog = 0; b.dir = "up"; } continue; }
+    const inTunnel = b.y === 9 && (b.x < 5 || b.x > 15) && b.mode !== "eyes";
+    stepEntity(b, inTunnel ? dt * 0.5 : dt, bugChoose);
+  }
+  // collisions
+  const pp = px(player);
+  for (const b of bugs) {
+    if (b.mode === "house" || b.mode === "eyes") continue;
+    const bp = px(b);
+    let dx = Math.abs(pp.x - bp.x); dx = Math.min(dx, W - dx);
+    if (dx < 0.6 && Math.abs(pp.y - bp.y) < 0.6) {
+      if (b.mode === "fright") { eatChain++; score += 200 * 2 ** (eatChain - 1); b.mode = "eyes"; b.speed = player.speed * 2; blip(440 + eatChain * 110, 0.2); }
+      else if (b.mode === "active" || b.mode === "leaving") { setState("dying"); blip(110, 0.6); return; }
+    }
+  }
+  if (score > hi) hi = score;
+}
+function saveHi() { try { localStorage.setItem("jpanic-recordrun-hi", hi); } catch (e) {} }
+
+// ---------- Render ----------
+const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+let T = 20;
+function resize() {
+  const avail = Math.min((innerWidth - 40) / W, (innerHeight - 110) / H);
+  T = Math.max(8, Math.floor(avail));
+  const dpr = devicePixelRatio || 1;
+  cv.width = W * T * dpr; cv.height = H * T * dpr;
+  cv.style.width = W * T + "px"; cv.style.height = H * T + "px";
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  document.documentElement.style.setProperty("--w", W * T + 22 + "px");
+}
+addEventListener("resize", resize);
+
+function drawMaze(t) {
+  const flash = state === "clear" && ((t * 6) | 0) % 2;
+  // floor tint
+  ctx.fillStyle = C["bg-2"]; ctx.fillRect(0, 0, W * T, H * T);
+  const wallFill = flash ? C.text : C.line, wallEdge = flash ? C.text : C.accent;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const c = grid[y][x];
+    if (c === "#") {
+      const n = (dx, dy) => tile(x + dx, y + dy) === "#";
+      const x0 = x * T, y0 = y * T, i = T * 0.18, r = T * 0.3;
+      // merge with neighbours: extend rect to edges where wall continues
+      const l = n(-1, 0) && x > 0 ? 0 : i, rr = n(1, 0) && x < W - 1 ? 0 : i, u = n(0, -1) ? 0 : i, d = n(0, 1) ? 0 : i;
+      ctx.fillStyle = C.bg; ctx.fillRect(x0 + l, y0 + u, T - l - rr, T - u - d);
+      ctx.strokeStyle = wallEdge; ctx.lineWidth = Math.max(1.5, T * 0.09); ctx.lineCap = "round";
+      ctx.beginPath();
+      if (u) { ctx.moveTo(x0 + l, y0 + u); ctx.lineTo(x0 + T - rr, y0 + u); }
+      if (d) { ctx.moveTo(x0 + l, y0 + T - d); ctx.lineTo(x0 + T - rr, y0 + T - d); }
+      if (l) { ctx.moveTo(x0 + l, y0 + u); ctx.lineTo(x0 + l, y0 + T - d); }
+      if (rr) { ctx.moveTo(x0 + T - rr, y0 + u); ctx.lineTo(x0 + T - rr, y0 + T - d); }
+      ctx.stroke();
+      // concave corners: both sides continue as wall but the diagonal is floor
+      for (const [dx, dy] of [[1,-1],[-1,-1],[1,1],[-1,1]]) {
+        if (n(dx, 0) && n(0, dy) && !n(dx, dy) && x + dx >= 0 && x + dx < W) {
+          const cx0 = dx > 0 ? x0 + T - i : x0, cy0 = dy > 0 ? y0 + T - i : y0;
+          ctx.fillStyle = C["bg-2"]; ctx.fillRect(cx0, cy0, i, i);
+          const ex = dx > 0 ? x0 + T - i : x0 + i, ey = dy > 0 ? y0 + T - i : y0 + i;
+          ctx.beginPath(); ctx.moveTo(dx > 0 ? x0 + T : x0, ey); ctx.lineTo(ex, ey); ctx.lineTo(ex, dy > 0 ? y0 + T : y0); ctx.stroke();
+        }
+      }
+    } else if (c === "-") {
+      ctx.fillStyle = C.gold; ctx.fillRect(x * T, y * T + T * 0.44, T, T * 0.12);
+    } else if (c === "G" || (c === " " && (y === 9 && (x < 6 || x > 14) || (y === 7 || y === 11) && (x < 3 || x > 17)))) {
+      if (c === "G" || y !== 9) { ctx.fillStyle = C.bg; ctx.fillRect(x * T, y * T, T, T); }
+    }
+  }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const c = grid[y][x], cx = x * T + T / 2, cy = y * T + T / 2;
+    if (c === ".") { ctx.fillStyle = C.muted; ctx.beginPath(); ctx.arc(cx, cy, T * 0.1, 0, 7); ctx.fill(); }
+    else if (c === "o") drawRecord(cx, cy, T * (0.36 + Math.sin(t * 5) * 0.04), t * 3, "");
+  }
+  if (fruitT > 0) { // bonus: gold record
+    const cx = 10 * T + T / 2, cy = 11 * T + T / 2;
+    drawRecord(cx, cy, T * 0.42, t * 2, "★", C.gold);
+  }
+}
+
+function drawRecord(cx, cy, r, rot, label, labelCol) {
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(rot);
+  ctx.fillStyle = C.vinyl; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,.1)"; ctx.lineWidth = Math.max(0.6, r * 0.05);
+  for (const k of [0.82, 0.66]) { ctx.beginPath(); ctx.arc(0, 0, r * k, 0, 7); ctx.stroke(); }
+  // light sheen so the spin is visible
+  ctx.strokeStyle = "rgba(255,255,255,.22)"; ctx.lineWidth = r * 0.08;
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.74, -0.5, 0.3); ctx.stroke();
+  const g = ctx.createLinearGradient(-r * 0.45, -r * 0.45, r * 0.45, r * 0.45);
+  g.addColorStop(0, labelCol || C["accent-2"]); g.addColorStop(1, labelCol ? labelCol : C["accent-deep"]);
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r * 0.45, 0, 7); ctx.fill();
+  if (label) { ctx.rotate(-rot); ctx.fillStyle = C["label-ink"]; ctx.font = `900 ${r * 0.62}px system-ui,Segoe UI,Arial,sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(label, 0, r * 0.04); }
+  ctx.restore();
+}
+
+let spin = 0;
+function drawPlayer(t) {
+  const p = px(player), cx = p.x * T + T / 2, cy = p.y * T + T / 2;
+  let s = 1;
+  if (state === "dying") s = Math.max(0, 1 - stateT / 1.2);
+  const r = T * 0.46 * s;
+  if (r <= 0.5) return;
+  // soft accent glow
+  ctx.save(); ctx.shadowColor = C.accent; ctx.shadowBlur = T * 0.6;
+  ctx.fillStyle = C.vinyl; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fill(); ctx.restore();
+  drawRecord(cx, cy, r, spin, "J");
+}
+
+function drawBug(b, t) {
+  const p = b.mode === "house" ? { x: b.x, y: b.y + Math.sin(t * 4 + b.idx) * 0.15 } : px(b);
+  const cx = p.x * T + T / 2, cy = p.y * T + T / 2, r = T * 0.4;
+  ctx.save(); ctx.translate(cx, cy);
+  if (b.mode !== "eyes") {
+    let col = C[b.color];
+    if (b.mode === "fright") col = frightT < 2 && ((t * 8) | 0) % 2 ? C.text : C.muted;
+    ctx.strokeStyle = col; ctx.lineWidth = T * 0.06; ctx.lineCap = "round";
+    const wig = Math.sin(t * 20) * r * 0.15;
+    for (let i = -1; i <= 1; i++) {
+      ctx.beginPath(); ctx.moveTo(-r * 0.6, i * r * 0.35); ctx.lineTo(-r * 1.05, i * r * 0.5 + wig * i); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(r * 0.6, i * r * 0.35); ctx.lineTo(r * 1.05, i * r * 0.5 - wig * i); ctx.stroke();
+    }
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.ellipse(0, 0, r * 0.72, r * 0.9, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = "rgba(0,0,0,.3)"; ctx.lineWidth = T * 0.05;
+    ctx.beginPath(); ctx.moveTo(0, -r * 0.3); ctx.lineTo(0, r * 0.85); ctx.stroke();
+    ctx.strokeStyle = col; ctx.beginPath();
+    ctx.moveTo(-r * 0.2, -r * 0.8); ctx.lineTo(-r * 0.5, -r * 1.2); ctx.moveTo(r * 0.2, -r * 0.8); ctx.lineTo(r * 0.5, -r * 1.2); ctx.stroke();
+  }
+  const d = DIRS[b.dir];
+  for (const sx of [-1, 1]) {
+    ctx.fillStyle = "#fff";
+    ctx.beginPath(); ctx.arc(sx * r * 0.3, -r * 0.4, r * 0.24, 0, 7); ctx.fill();
+    if (b.mode !== "fright") { ctx.fillStyle = "#0a0c12"; ctx.beginPath(); ctx.arc(sx * r * 0.3 + d[0] * r * 0.1, -r * 0.4 + d[1] * r * 0.1, r * 0.11, 0, 7); ctx.fill(); }
+  }
+  ctx.restore();
+}
+
+function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+
+const $ = id => document.getElementById(id);
+let lastOverlay = "";
+function render(t, dt) {
+  if (!grid) { grid = MAP.map(r => r.split("")); }
+  if (player && player.moving && state === "play") spin += dt * 9;
+  drawMaze(t);
+  if (bugs && state !== "title" && !(state === "dying" && stateT > 0.4)) for (const b of bugs) drawBug(b, t);
+  if (player && state !== "title" && state !== "over") drawPlayer(t);
+  $("score").textContent = score; $("level").textContent = level; $("hi").textContent = hi;
+  const lv = Math.max(0, lives); if ($("lives").childElementCount !== lv) $("lives").innerHTML = "<i></i>".repeat(lv);
+  const html = state === "title" ? `<div class="panel card"><h1>Record <span>Run</span></h1><p>Collect the beats. Dodge the bugs.<br>Grab a record to turn the tables.</p><button class="btn primary big" data-start>Play</button><div class="keys"><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> or swipe · <kbd>P</kbd> pause · <kbd>T</kbd> theme</div></div>`
+    : state === "ready" ? `<div class="big-text">Ready!</div>`
+    : state === "paused" ? `<div class="panel card"><h1>Paused</h1><p>Press <kbd>P</kbd> to continue</p><button class="btn primary big" data-resume>Resume</button></div>`
+    : state === "over" ? `<div class="panel card"><h1>Game over</h1><p>Score <b class="tabular">${score}</b>${score >= hi && score > 0 ? " · new best!" : ""}</p><button class="btn primary big" data-start>Play again</button></div>`
+    : state === "clear" ? `<div class="big-text">Level ${level} cleared</div>` : "";
+  if (html !== lastOverlay) { $("overlay").innerHTML = html; lastOverlay = html; }
+}
+
+// ---------- Input ----------
+const KEYS = { ArrowUp:"up", ArrowDown:"down", ArrowLeft:"left", ArrowRight:"right", w:"up", s:"down", a:"left", d:"right", W:"up", S:"down", A:"left", D:"right" };
+addEventListener("keydown", e => {
+  audioInit();
+  if (KEYS[e.key]) { e.preventDefault(); if (player) player.next = KEYS[e.key]; }
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (state === "title" || state === "over") newGame(); }
+  if (e.key === "t" || e.key === "T") cycleTheme();
+  if (e.key === "p" || e.key === "P" || e.key === "Escape") { if (state === "play") setState("paused"); else if (state === "paused") state = "play"; }
+});
+let tx0 = 0, ty0 = 0;
+addEventListener("touchstart", e => { audioInit(); const t = e.touches[0]; tx0 = t.clientX; ty0 = t.clientY; }, { passive: true });
+addEventListener("touchmove", e => {
+  const t = e.touches[0], dx = t.clientX - tx0, dy = t.clientY - ty0;
+  if (Math.hypot(dx, dy) > 24 && player) { player.next = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up"); tx0 = t.clientX; ty0 = t.clientY; }
+}, { passive: true });
+document.getElementById("overlay").addEventListener("click", e => {
+  audioInit();
+  if (e.target.closest("[data-start]")) newGame();
+  if (e.target.closest("[data-resume]")) state = "play";
+});
+document.getElementById("themeBtn").addEventListener("click", e => { cycleTheme(); e.currentTarget.blur(); });
+addEventListener("blur", () => { if (state === "play") setState("paused"); });
+
+// ---------- Sound (tiny WebAudio blips) ----------
+let ac = null;
+function audioInit() { if (!ac) try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
+function blip(f, d) {
+  if (!ac) return;
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = "square"; o.frequency.value = f; g.gain.value = 0.04;
+  g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + d);
+  o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + d);
+}
+
+// ---------- Loop ----------
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  update(dt); render(now / 1000, dt);
+  requestAnimationFrame(loop);
+}
+resize(); requestAnimationFrame(loop);
+</script>
+</body>
+</html>
