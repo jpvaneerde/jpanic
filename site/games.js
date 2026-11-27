@@ -8,6 +8,14 @@ window.JPANIC_GAMES = [
     genre: "Maze chase",
     controls: "Arrows · WASD · swipe",
     players: "1 player",
+  },
+  {
+    id: "glam-slam",
+    title: "Glam Slam",
+    tagline: "Feedback kidnapped Prince Glitter. Climb the rig, jump the drums, dodge the lightning.",
+    genre: "Platformer",
+    controls: "Arrows · Space · touch pad",
+    players: "1 player",
     isNew: true,
   },
 ];
