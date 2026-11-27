@@ -7,9 +7,9 @@
 <title>Record Run · JPanic</title>
 <link rel="icon" href="/favicon.svg">
 <style>
-  :root, body.dark { --bg:#0f111a; --bg-2:#161926; --card:rgba(255,255,255,.05); --card-hover:rgba(255,255,255,.08); --line:rgba(255,255,255,.09); --text:#fff; --muted:#9aa1b2; --accent:#10b981; --accent-2:#34d399; --accent-deep:#047857; --accent-ink:#052e22; --blue:#3b82f6; --gold:#f5b83d; --danger:#f87171; --vinyl:#0a0c12; --vinyl-groove:rgba(255,255,255,.045); --label-ink:#062e22; --shadow:0 10px 25px rgba(0,0,0,.3); --violet:#a78bfa; color-scheme:dark }
-  body.light { --bg:#f3f4f6; --bg-2:#fff; --card:#fff; --card-hover:#f9fafb; --line:#e5e7eb; --text:#111827; --muted:#6b7280; --accent:#059669; --accent-2:#10b981; --accent-deep:#047857; --accent-ink:#fff; --blue:#2563eb; --gold:#d97706; --danger:#dc2626; --vinyl:#15171f; --vinyl-groove:rgba(255,255,255,.05); --label-ink:#062e22; --shadow:0 10px 25px rgba(17,24,39,.1); --violet:#7c3aed; color-scheme:light }
-  body.retro { --bg:#1c1917; --bg-2:#292524; --card:rgba(245,158,11,.06); --card-hover:rgba(245,158,11,.1); --line:rgba(245,158,11,.16); --text:#fbbf24; --muted:#b08a4a; --accent:#f59e0b; --accent-2:#fbbf24; --accent-deep:#b45309; --accent-ink:#1c1917; --blue:#f97316; --gold:#fde68a; --danger:#fb7185; --vinyl:#0c0a09; --vinyl-groove:rgba(251,191,36,.05); --label-ink:#431407; --shadow:0 10px 25px rgba(0,0,0,.4); --violet:#e879f9; color-scheme:dark }
+  :root, body.dark { --bg:#0f111a; --bg-2:#161926; --card:rgba(255,255,255,.05); --card-hover:rgba(255,255,255,.08); --line:rgba(255,255,255,.09); --text:#fff; --muted:#9aa1b2; --accent:#10b981; --accent-2:#34d399; --accent-deep:#047857; --accent-ink:#052e22; --blue:#3b82f6; --gold:#f5b83d; --danger:#f87171; --vinyl:#0a0c12; --vinyl-groove:rgba(255,255,255,.045); --label-ink:#062e22; --shadow:0 10px 25px rgba(0,0,0,.3); --violet:#a78bfa; --pink:#f472b6; color-scheme:dark }
+  body.light { --bg:#f3f4f6; --bg-2:#fff; --card:#fff; --card-hover:#f9fafb; --line:#e5e7eb; --text:#111827; --muted:#6b7280; --accent:#059669; --accent-2:#10b981; --accent-deep:#047857; --accent-ink:#fff; --blue:#2563eb; --gold:#d97706; --danger:#dc2626; --vinyl:#15171f; --vinyl-groove:rgba(255,255,255,.05); --label-ink:#062e22; --shadow:0 10px 25px rgba(17,24,39,.1); --violet:#7c3aed; --pink:#db2777; color-scheme:light }
+  body.retro { --bg:#1c1917; --bg-2:#292524; --card:rgba(245,158,11,.06); --card-hover:rgba(245,158,11,.1); --line:rgba(245,158,11,.16); --text:#fbbf24; --muted:#b08a4a; --accent:#f59e0b; --accent-2:#fbbf24; --accent-deep:#b45309; --accent-ink:#1c1917; --blue:#f97316; --gold:#fde68a; --danger:#fb7185; --vinyl:#0c0a09; --vinyl-groove:rgba(251,191,36,.05); --label-ink:#431407; --shadow:0 10px 25px rgba(0,0,0,.4); --violet:#e879f9; --pink:#fb7185; color-scheme:dark }
   *{box-sizing:border-box}
   html,body{margin:0;height:100%;overflow:hidden;touch-action:none}
   body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased;transition:background .3s,color .3s}
@@ -101,7 +101,7 @@ let C = {};
 function applyTheme() {
   document.body.className = theme;
   const cs = getComputedStyle(document.body);
-  for (const k of ["bg","bg-2","line","text","muted","accent","accent-2","accent-deep","accent-ink","blue","gold","danger","vinyl","vinyl-groove","label-ink","violet"]) C[k] = cs.getPropertyValue("--" + k).trim();
+  for (const k of ["bg","bg-2","line","text","muted","accent","accent-2","accent-deep","accent-ink","blue","gold","danger","vinyl","vinyl-groove","label-ink","violet","pink"]) C[k] = cs.getPropertyValue("--" + k).trim();
   document.querySelector('meta[name=theme-color]').content = C.bg;
 }
 function cycleTheme() { theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length]; try { localStorage.setItem("jpanic-theme", theme); } catch (e) {} applyTheme(); }
@@ -124,7 +124,7 @@ function px(e) { const d = DIRS[e.dir]; return { x: e.x + d[0] * e.prog, y: e.y 
 const BUG_DEFS = [
   { color:"danger", corner:{x:19,y:0},  release:0 },   // chaser
   { color:"gold", corner:{x:1,y:0},   release:3 },   // ambusher
-  { color:"blue", corner:{x:19,y:20}, release:7 },   // flanker
+  { color:"pink", corner:{x:19,y:20}, release:7 },   // flanker
   { color:"violet", corner:{x:1,y:20},  release:11 },  // wanderer
 ];
 
@@ -215,11 +215,15 @@ function onArrive(e) {
   }
   const b = e;
   if (b.mode === "eyes" && b.x === HOUSE.x && b.y === HOUSE.y) { b.mode = "leaving"; b.speed = player.speed * 0.92; }
-  else if (b.mode === "leaving" && b.x === EXIT.x && b.y === EXIT.y) b.mode = "active";
+  else if (b.mode === "leaving" && b.x === EXIT.x && b.y === EXIT.y) {
+    if (b.scared && frightT > 0) { b.mode = "fright"; b.speed = player.speed * 0.55; } else b.mode = "active";
+    b.scared = false;
+  }
 }
 
 function frighten() {
   frightT = Math.max(2, 7 - level * 0.6); eatChain = 0;
+  for (const b of bugs) if (b.mode === "house" || b.mode === "leaving") b.scared = true;
   for (const b of bugs) if (b.mode === "active") {
     b.mode = "fright"; b.speed = player.speed * 0.55;
     if (b.prog > 0) { const d = DIRS[b.dir]; b.x = wrapX(b.x + d[0]); b.y += d[1]; b.prog = 1 - b.prog; b.dir = OPP[b.dir]; }
@@ -241,7 +245,7 @@ function update(dt) {
   }
   stepEntity(player, dt, playerChoose);
 
-  if (frightT > 0 && (frightT -= dt) <= 0) for (const b of bugs) if (b.mode === "fright") { b.mode = "active"; b.speed = player.speed * 0.92; }
+  if (frightT > 0 && (frightT -= dt) <= 0) for (const b of bugs) { b.scared = false; if (b.mode === "fright") { b.mode = "active"; b.speed = player.speed * 0.92; } }
   if (frightT <= 0) { modeT += dt; const len = scatter ? 6 : 20; if (modeT > len) { modeT = 0; scatter = !scatter; } }
   if (fruitT > 0) fruitT -= dt;
 
@@ -257,7 +261,7 @@ function update(dt) {
     const bp = px(b);
     let dx = Math.abs(pp.x - bp.x); dx = Math.min(dx, W - dx);
     if (dx < 0.6 && Math.abs(pp.y - bp.y) < 0.6) {
-      if (b.mode === "fright") { eatChain++; score += 200 * 2 ** (eatChain - 1); b.mode = "eyes"; b.speed = player.speed * 2; blip(440 + eatChain * 110, 0.2); }
+      if (b.mode === "fright" || (b.scared && frightT > 0)) { b.scared = false; eatChain++; score += 200 * 2 ** (eatChain - 1); b.mode = "eyes"; b.speed = player.speed * 2; blip(440 + eatChain * 110, 0.2); }
       else if (b.mode === "active" || b.mode === "leaving") { setState("dying"); blip(110, 0.6); return; }
     }
   }
@@ -359,7 +363,8 @@ function drawBug(b, t) {
   ctx.save(); ctx.translate(cx, cy);
   if (b.mode !== "eyes") {
     let col = C[b.color];
-    if (b.mode === "fright") col = frightT < 2 && ((t * 8) | 0) % 2 ? C.text : C.muted;
+    const scared = b.mode === "fright" || (b.scared && frightT > 0);
+    if (scared) col = frightT < 2 && ((t * 8) | 0) % 2 ? "#ffffff" : C.blue;
     ctx.strokeStyle = col; ctx.lineWidth = T * 0.06; ctx.lineCap = "round";
     const wig = Math.sin(t * 20) * r * 0.15;
     for (let i = -1; i <= 1; i++) {
@@ -375,9 +380,10 @@ function drawBug(b, t) {
   }
   const d = DIRS[b.dir];
   for (const sx of [-1, 1]) {
-    ctx.fillStyle = "#fff";
-    ctx.beginPath(); ctx.arc(sx * r * 0.3, -r * 0.4, r * 0.24, 0, 7); ctx.fill();
-    if (b.mode !== "fright") { ctx.fillStyle = "#0a0c12"; ctx.beginPath(); ctx.arc(sx * r * 0.3 + d[0] * r * 0.1, -r * 0.4 + d[1] * r * 0.1, r * 0.11, 0, 7); ctx.fill(); }
+    const scaredEyes = b.mode === "fright" || (b.scared && frightT > 0);
+    ctx.fillStyle = scaredEyes ? "#ffe4e6" : "#fff";
+    ctx.beginPath(); ctx.arc(sx * r * 0.3, -r * 0.4, r * (scaredEyes ? 0.14 : 0.24), 0, 7); ctx.fill();
+    if (!scaredEyes) { ctx.fillStyle = "#0a0c12"; ctx.beginPath(); ctx.arc(sx * r * 0.3 + d[0] * r * 0.1, -r * 0.4 + d[1] * r * 0.1, r * 0.11, 0, 7); ctx.fill(); }
   }
   ctx.restore();
 }
